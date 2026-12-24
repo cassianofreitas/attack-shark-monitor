@@ -116,8 +116,6 @@ def main(argv: list[str] | None = None) -> int:
 
     if _has_arg(args, "--test-led"):
         return _run_led_cli(None)
-    if _has_arg(args, "--led-yellow"):
-        return _run_led_cli("yellow")
     if _has_arg(args, "--led-red"):
         return _run_led_cli("red")
     if _has_arg(args, "--led-restore"):

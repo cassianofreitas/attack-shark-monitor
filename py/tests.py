@@ -17,7 +17,7 @@ if _ROOT_DIR not in sys.path:
 
 from py import __version__
 from py.config_store import AppConfig, ConfigStore
-from py.gdiplus_renderer import GdiplusSession, render_tray_hicon, render_widget_hbitmap
+from py.gdiplus_renderer import GdiplusSession, argb, get_bar_color, render_tray_hicon, render_widget_hbitmap
 from py.hid_battery_reader import DeviceBatteryStatus, DeviceKind, HidBatteryReader
 from py.led_alert_controller import BatteryAlertTier, KeyboardLedAlertController
 from py.taskbar_layout import Rect, TaskbarInfo, TaskbarLayoutEngine, XInterval
@@ -262,41 +262,6 @@ def main(argv: list[str] | None = None) -> int:
     assert_equal(0, p_red[8], "RedBreathing B")
     assert_equal(0xEB, p_red[9], "RedBreathing Bit8 checksum")
 
-    # 18. BuildWarningYellowPacket
-    p_y19 = KeyboardLedAlertController.build_warning_yellow_packet(bytes([0x13, 0x03, 0x04, 0x04, 0x35, 0x84, 0xE4]))
-    assert_equal(0x07, p_y19[1], "WarningYellow19 opcode")
-    assert_equal(0x13, p_y19[2], "WarningYellow19 preserves mode 19")
-    assert_equal(0x03, p_y19[3], "WarningYellow19 preserves wire speed 3")
-    assert_equal(0x04, p_y19[4], "WarningYellow19 preserves brightness 4")
-    assert_equal(0x07, p_y19[5], "WarningYellow19 sets fixed flag 7")
-    assert_equal(255, p_y19[6], "WarningYellow19 R = 255")
-    assert_equal(200, p_y19[7], "WarningYellow19 G = 200")
-    assert_equal(0, p_y19[8], "WarningYellow19 B = 0")
-    assert_equal(0x10, p_y19[9], "WarningYellow19 Bit8 checksum")
-
-    p_yopt = KeyboardLedAlertController.build_warning_yellow_packet(bytes([0x04, 0x01, 0x00, 0x24, 0x00, 0x00, 0x00]))
-    assert_equal(0x04, p_yopt[2], "WarningYellowOpt preserves wave mode 4")
-    assert_equal(0x02, p_yopt[4], "WarningYellowOpt bumps brightness < 2 to 2")
-    assert_equal(0x27, p_yopt[5], "WarningYellowOpt preserves option nibble 2 with flag 7")
-
-    p_yspec = KeyboardLedAlertController.build_warning_yellow_packet(bytes([0x03, 0x01, 0x03, 0x18, 0x00, 0x00, 0x00]))
-    assert_equal(KeyboardLedAlertController.MODE_STATIC, p_yspec[2], "WarningYellow Spectrum fallback")
-    assert_equal(0x07, p_yspec[5], "WarningYellow resets option nibble on fallback")
-
-    p_y13 = KeyboardLedAlertController.build_warning_yellow_packet(bytes([13, 0x02, 0x04, 0x10, 0, 200, 200]))
-    assert_equal(KeyboardLedAlertController.MODE_STATIC, p_y13[2], "WarningYellow mode 13 fallback")
-    assert_equal(0x07, p_y13[5], "WarningYellow mode 13 resets option nibble")
-
-    p_y22 = KeyboardLedAlertController.build_warning_yellow_packet(bytes([22, 0x02, 0x04, 0x10, 0, 0, 0]))
-    assert_equal(KeyboardLedAlertController.MODE_STATIC, p_y22[2], "WarningYellow mode >= 20 fallback")
-
-    p_ynull = KeyboardLedAlertController.build_warning_yellow_packet(None)
-    assert_equal(KeyboardLedAlertController.MODE_STATIC, p_ynull[2], "WarningYellow None fallback")
-    assert_equal(0x07, p_ynull[5], "WarningYellow None flag 7")
-    assert_equal(255, p_ynull[6], "WarningYellow None R")
-    assert_equal(200, p_ynull[7], "WarningYellow None G")
-    assert_equal(0, p_ynull[8], "WarningYellow None B")
-
     # 19. SavedLedParam hex roundtrip & restore packet
     orig7 = bytes([0x13, 0x03, 0x04, 0x04, 0x35, 0x84, 0xE4])
     encoded7 = KeyboardLedAlertController.encode_led_param_hex(orig7)
@@ -322,21 +287,21 @@ def main(argv: list[str] | None = None) -> int:
 
     # 20. ComputeTargetTier state machine & hysteresis
     assert_equal(BatteryAlertTier.NONE, KeyboardLedAlertController.compute_target_tier(BatteryAlertTier.NONE, 30, True), "None at 30%")
-    assert_equal(BatteryAlertTier.WARNING_YELLOW, KeyboardLedAlertController.compute_target_tier(BatteryAlertTier.NONE, 29, True), "None at 29%")
+    assert_equal(BatteryAlertTier.CRITICAL_RED_BREATHING, KeyboardLedAlertController.compute_target_tier(BatteryAlertTier.NONE, 29, True), "None at 29%")
     assert_equal(BatteryAlertTier.CRITICAL_RED_BREATHING, KeyboardLedAlertController.compute_target_tier(BatteryAlertTier.NONE, 19, True), "None at 19%")
 
-    assert_equal(BatteryAlertTier.WARNING_YELLOW, KeyboardLedAlertController.compute_target_tier(BatteryAlertTier.WARNING_YELLOW, 30, True), "Warning at 30%")
-    assert_equal(BatteryAlertTier.WARNING_YELLOW, KeyboardLedAlertController.compute_target_tier(BatteryAlertTier.WARNING_YELLOW, 31, True), "Warning at 31%")
-    assert_equal(BatteryAlertTier.NONE, KeyboardLedAlertController.compute_target_tier(BatteryAlertTier.WARNING_YELLOW, 32, True), "Warning at 32%")
-    assert_equal(BatteryAlertTier.CRITICAL_RED_BREATHING, KeyboardLedAlertController.compute_target_tier(BatteryAlertTier.WARNING_YELLOW, 19, True), "Warning at 19%")
-
-    assert_equal(BatteryAlertTier.CRITICAL_RED_BREATHING, KeyboardLedAlertController.compute_target_tier(BatteryAlertTier.CRITICAL_RED_BREATHING, 20, True), "Critical at 20%")
-    assert_equal(BatteryAlertTier.CRITICAL_RED_BREATHING, KeyboardLedAlertController.compute_target_tier(BatteryAlertTier.CRITICAL_RED_BREATHING, 21, True), "Critical at 21%")
-    assert_equal(BatteryAlertTier.WARNING_YELLOW, KeyboardLedAlertController.compute_target_tier(BatteryAlertTier.CRITICAL_RED_BREATHING, 22, True), "Critical at 22%")
+    assert_equal(BatteryAlertTier.CRITICAL_RED_BREATHING, KeyboardLedAlertController.compute_target_tier(BatteryAlertTier.CRITICAL_RED_BREATHING, 30, True), "Critical at 30%")
+    assert_equal(BatteryAlertTier.CRITICAL_RED_BREATHING, KeyboardLedAlertController.compute_target_tier(BatteryAlertTier.CRITICAL_RED_BREATHING, 31, True), "Critical at 31%")
     assert_equal(BatteryAlertTier.NONE, KeyboardLedAlertController.compute_target_tier(BatteryAlertTier.CRITICAL_RED_BREATHING, 32, True), "Critical at 32%")
 
-    assert_equal(BatteryAlertTier.NONE, KeyboardLedAlertController.compute_target_tier(BatteryAlertTier.WARNING_YELLOW, 10, False), "Alert disabled")
     assert_equal(BatteryAlertTier.NONE, KeyboardLedAlertController.compute_target_tier(BatteryAlertTier.CRITICAL_RED_BREATHING, 5, False), "Alert disabled from Critical")
+
+    # 20b. get_bar_color thresholds (no yellow)
+    assert_equal(argb(255, 0, 229, 255), get_bar_color(30, True, (0, 229, 255), True), "bar color 30% normal")
+    assert_equal(argb(255, 255, 32, 32), get_bar_color(29, True, (0, 229, 255), True), "bar color 29% red")
+    assert_equal(argb(255, 255, 32, 32), get_bar_color(20, True, (0, 229, 255), True), "bar color 20% red")
+    assert_equal(argb(255, 255, 32, 32), get_bar_color(19, True, (0, 229, 255), True), "bar color 19% red")
+    assert_equal(argb(180, 107, 114, 128), get_bar_color(25, False, (0, 229, 255), True), "bar color 25% offline gray")
 
     # 21. ResolveColorFromLedParam
     assert_equal((0, 255, 255), KeyboardLedAlertController.resolve_color_from_led_param(bytes([0x13, 0x03, 0x04, 0x04, 0x35, 0x84, 0xE4])), "ResolveColor nibble 4")

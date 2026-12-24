@@ -13,8 +13,7 @@ from .hid_battery_reader import DeviceBatteryStatus
 
 class BatteryAlertTier(IntEnum):
     NONE = 0
-    WARNING_YELLOW = 1
-    CRITICAL_RED_BREATHING = 2
+    CRITICAL_RED_BREATHING = 1
 
 
 _hid = ctypes.WinDLL("hid", use_last_error=True)
@@ -51,9 +50,7 @@ OPEN_EXISTING = 3
 class KeyboardLedAlertController:
     EXPECTED_DEVICE_ID = 2901
 
-    MODE_STATIC = 1
     MODE_BREATHING = 2
-    MODE_SPECTRUM = 3
     FLAG_FIXED = 7
 
     LIGHT_GAP_MS = 1000
@@ -84,23 +81,11 @@ class KeyboardLedAlertController:
         if not alert_enabled:
             return BatteryAlertTier.NONE
 
-        if battery_percent < 20:
+        if battery_percent < 30:
             return BatteryAlertTier.CRITICAL_RED_BREATHING
 
-        if current == BatteryAlertTier.CRITICAL_RED_BREATHING:
-            if battery_percent < 22:
-                return BatteryAlertTier.CRITICAL_RED_BREATHING
-            if battery_percent < 32:
-                return BatteryAlertTier.WARNING_YELLOW
-            return BatteryAlertTier.NONE
-
-        if current == BatteryAlertTier.WARNING_YELLOW:
-            if battery_percent < 32:
-                return BatteryAlertTier.WARNING_YELLOW
-            return BatteryAlertTier.NONE
-
-        if battery_percent < 30:
-            return BatteryAlertTier.WARNING_YELLOW
+        if current == BatteryAlertTier.CRITICAL_RED_BREATHING and battery_percent < 32:
+            return BatteryAlertTier.CRITICAL_RED_BREATHING
 
         return BatteryAlertTier.NONE
 
@@ -126,33 +111,6 @@ class KeyboardLedAlertController:
     def build_red_breathing_packet(cls) -> bytes:
         return cls.build_bit8_packet(
             cls.OP_SET_LED_PARAM, cls.MODE_BREATHING, 1, 4, cls.FLAG_FIXED, 255, 0, 0
-        )
-
-    @classmethod
-    def build_warning_yellow_packet(cls, saved_7_bytes: Optional[bytes | bytearray | list[int]]) -> bytes:
-        if saved_7_bytes is None or len(saved_7_bytes) != 7:
-            return cls.build_bit8_packet(
-                cls.OP_SET_LED_PARAM, cls.MODE_STATIC, 2, 4, cls.FLAG_FIXED, 255, 200, 0
-            )
-
-        mode = saved_7_bytes[0]
-        wire_speed = saved_7_bytes[1]
-        brightness = 2 if saved_7_bytes[2] < 2 else saved_7_bytes[2]
-        option_nibble = saved_7_bytes[3] & 0xF0
-
-        if mode == 0 or mode == cls.MODE_SPECTRUM or mode == 13 or mode >= 20:
-            mode = cls.MODE_STATIC
-            option_nibble = 0
-
-        return cls.build_bit8_packet(
-            cls.OP_SET_LED_PARAM,
-            mode,
-            wire_speed,
-            brightness,
-            option_nibble | cls.FLAG_FIXED,
-            255,
-            200,
-            0,
         )
 
     @classmethod
@@ -301,7 +259,7 @@ class KeyboardLedAlertController:
         has_saved, saved_bytes = self.try_decode_led_param_hex(config.saved_led_param)
         effective_current = self._current_tier
         if not self._initialized and has_saved and self._current_tier == BatteryAlertTier.NONE:
-            effective_current = BatteryAlertTier.WARNING_YELLOW
+            effective_current = BatteryAlertTier.CRITICAL_RED_BREATHING
 
         target = self.compute_target_tier(
             effective_current, kbd_status.battery_percent, config.battery_led_alert
@@ -360,26 +318,7 @@ class KeyboardLedAlertController:
                 if save_config is not None:
                     save_config()
 
-            if target == BatteryAlertTier.WARNING_YELLOW:
-                pkt = self.build_warning_yellow_packet(saved_bytes)
-                if not self._relay_send(handle, pkt, selected):
-                    return
-                self._last_light_write_mono = time.monotonic()
-
-                time.sleep(0.2)
-                verify = self._relay_roundtrip(
-                    handle, self.build_bit7_packet(self.OP_GET_LED_PARAM), self.OP_GET_LED_PARAM, selected
-                )
-                if (
-                    verify is not None
-                    and verify[2] == pkt[2]
-                    and verify[6] == 255
-                    and verify[7] == 200
-                    and verify[8] == 0
-                ):
-                    self._current_tier = BatteryAlertTier.WARNING_YELLOW
-                    self._initialized = True
-            elif target == BatteryAlertTier.CRITICAL_RED_BREATHING:
+            if target == BatteryAlertTier.CRITICAL_RED_BREATHING:
                 if not self._relay_send(handle, self.build_red_breathing_packet(), selected):
                     return
                 self._last_light_write_mono = time.monotonic()
@@ -429,12 +368,6 @@ class KeyboardLedAlertController:
                 return False
             write_log("PASS: Original LEDPARAM = " + self.encode_led_param_hex(original_7))
 
-            ok_y, applied_mode = self._apply_yellow_stage(handle, original_7, selected, write_log)
-            if not ok_y:
-                return False
-            write_log(f"PASS: Yellow in active mode {applied_mode} active. Holding 3s...")
-            time.sleep(3.0)
-
             if not self._apply_red_breathing_stage(handle, selected, write_log):
                 return False
             write_log("PASS: Red Breathing active (Mode 2). Holding 3s...")
@@ -471,7 +404,7 @@ class KeyboardLedAlertController:
 
             backup_path = self.get_test_backup_path()
             low_stage = (stage or "").lower()
-            if low_stage in ("yellow", "red"):
+            if low_stage == "red":
                 existing_hex = None
                 if os.path.isfile(backup_path):
                     with open(backup_path, "r", encoding="utf-8") as f:
@@ -491,16 +424,9 @@ class KeyboardLedAlertController:
                 else:
                     write_log("PASS: Using existing backup LEDPARAM = " + self.encode_led_param_hex(backup_7))
 
-                if low_stage == "yellow":
-                    ok_y, applied_mode = self._apply_yellow_stage(handle, backup_7, selected, write_log)
-                    if not ok_y:
-                        return False
-                    write_log(f"PASS: Stage 1 (Yellow in active mode {applied_mode}) active.")
-                    return True
-
                 if not self._apply_red_breathing_stage(handle, selected, write_log):
                     return False
-                write_log("PASS: Stage 2 (Red Breathing, Mode 2) active.")
+                write_log("PASS: Stage 1 (Red Breathing, Mode 2) active.")
                 return True
 
             if low_stage == "restore":
@@ -519,7 +445,7 @@ class KeyboardLedAlertController:
                     os.remove(backup_path)
                 except Exception:
                     pass
-                write_log("PASS: Stage 3 (Original LEDPARAM restored) = " + self.encode_led_param_hex(original_7))
+                write_log("PASS: Stage 2 (Original LEDPARAM restored) = " + self.encode_led_param_hex(original_7))
                 return True
 
             write_log(f"FAIL: Unknown test stage '{stage}'.")
@@ -535,25 +461,6 @@ class KeyboardLedAlertController:
         if initial_led is None or initial_led[2] == 0:
             return None
         return bytes(initial_led[2:9])
-
-    @classmethod
-    def _apply_yellow_stage(
-        cls, handle: int, saved_7_bytes: bytes, selected: list[bool], write_log: Callable[[str], None]
-    ) -> Tuple[bool, int]:
-        pkt = cls.build_warning_yellow_packet(saved_7_bytes)
-        applied_mode = pkt[2]
-        if not cls._relay_send(handle, pkt, selected):
-            write_log("FAIL: Yellow LEDPARAM send failed.")
-            return False, applied_mode
-        time.sleep(0.2)
-
-        read = cls._relay_roundtrip(
-            handle, cls.build_bit7_packet(cls.OP_GET_LED_PARAM), cls.OP_GET_LED_PARAM, selected
-        )
-        if read is None or read[2] != applied_mode or read[6] != 255 or read[7] != 200 or read[8] != 0:
-            write_log("FAIL: Yellow LEDPARAM readback mismatch.")
-            return False, applied_mode
-        return True, applied_mode
 
     @classmethod
     def _apply_red_breathing_stage(

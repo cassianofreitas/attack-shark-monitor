@@ -15,11 +15,10 @@ Roda integralmente em **Python puro (`pythonw.exe`)** usando apenas a biblioteca
 
 - **Barras segmentadas de 10 blocos (10% por bloco):**
   - Sincroniza automaticamente a cor das barras (`>= 30%`) com a iluminação RGB ativa do teclado **X68 Pro HE**.
-  - Muda para **amarelo** entre `20%` e `29%` e **vermelho** abaixo de `20%`.
+  - Muda para **vermelho** abaixo de `30%`.
   - Mantém a última leitura conhecida em tom discreto quando o periférico entra em modo de economia de energia (*standby*).
 - **Alerta visual de bateria fraca nos LEDs do teclado (X68 Pro HE):**
-  - `< 30%`: mantém o modo/animação atual do teclado na cor **amarela**.
-  - `< 20%`: ativa o modo **vermelho pulsando** (*breathing*) no teclado todo.
+  - `< 30%`: ativa o modo **vermelho pulsando** (*breathing*) no teclado todo.
   - Restaura automaticamente a iluminação original quando a bateria volta a `>= 32%` (com histerese para evitar oscilações) ou quando a opção é desativada.
 - **Integração inteligente com a barra de tarefas:**
   - **Multi-monitor e Per-Monitor DPI v2:** arraste o widget pela barra de tarefas ou entre monitores com ajuste automático de escala.
@@ -66,9 +65,8 @@ pythonw attack_shark_monitor.pyw
 |---|---|
 | `pythonw attack_shark_monitor.pyw` | Inicia o widget na barra de tarefas e o ícone na bandeja |
 | `python attack_shark_monitor.pyw --probe` | Imprime no terminal a leitura HID ao vivo (bateria e payload hexadecimal) |
-| `python attack_shark_monitor.pyw --test-led` | Executa demonstração temporária do alerta LED (amarelo → vermelho → restaura original) |
-| `python attack_shark_monitor.pyw --led-yellow` | Testa o estágio amarelo no teclado salvando backup do estado original |
-| `python attack_shark_monitor.pyw --led-red` | Testa o estágio vermelho pulsando no teclado |
+| `python attack_shark_monitor.pyw --test-led` | Executa demonstração temporária do alerta LED (vermelho pulsando → restaura original) |
+| `python attack_shark_monitor.pyw --led-red` | Testa o estágio vermelho pulsando no teclado salvando backup do estado original |
 | `python attack_shark_monitor.pyw --led-restore` | Restaura a iluminação original salva pelo teste em estágios |
 | `python attack_shark_monitor.pyw --check-update` | Verifica se há nova release publicada no GitHub |
 | `python attack_shark_monitor.pyw --update` | Baixa e aplica a atualização mais recente do GitHub |

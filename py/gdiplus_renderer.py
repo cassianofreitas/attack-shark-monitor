@@ -264,8 +264,6 @@ def get_bar_color(percent: int, is_live: bool, normal_rgb: Tuple[int, int, int],
             if luminance > 195.0:
                 return argb(255, round(nr * 0.70), round(ng * 0.70), round(nb * 0.70))
         return argb(255, nr, ng, nb)
-    if percent >= 20:
-        return argb(255, 255, 200, 0)
     return argb(255, 255, 32, 32)
 
 

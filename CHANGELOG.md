@@ -7,6 +7,16 @@ e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR
 
 ## [Não lançado]
 
+## [1.1.0] - 2026-12-24
+
+### Alterado
+- Alerta vermelho (barras do widget/bandeja e modo vermelho pulsando nos LEDs do teclado **X68 Pro HE**) movido para `< 30%`, mantendo a restauração automática do LED original em `>= 32%` com histerese.
+- Demonstração `--test-led` atualizada para ir direto ao modo vermelho pulsando e restaurar a iluminação original.
+
+### Removido
+- Estágio de aviso amarelo (`20%`–`29%`) nas barras do widget, no ícone da bandeja e nos alertas LED do teclado.
+- Comando CLI `--led-yellow`.
+
 ## [1.0.0] - 2026-12-03
 
 ### Adicionado
@@ -20,5 +30,6 @@ e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR
 - Verificação automática e sob demanda de atualizações via GitHub Releases (`cassianofreitas/attack-shark-monitor`) pelo menu de contexto e CLI, com validação de sintaxe e reinício automático.
 - Documentação em `README.md`, licença MIT (`LICENSE`) e `.gitignore`.
 
-[Não lançado]: https://github.com/cassianofreitas/attack-shark-monitor/compare/v1.0.0...HEAD
+[Não lançado]: https://github.com/cassianofreitas/attack-shark-monitor/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/cassianofreitas/attack-shark-monitor/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/cassianofreitas/attack-shark-monitor/releases/tag/v1.0.0
